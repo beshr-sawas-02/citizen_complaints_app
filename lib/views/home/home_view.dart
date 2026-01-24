@@ -7,13 +7,28 @@ import '../../controllers/main_controller.dart';
 import '../../controllers/notifications_controller.dart';
 import '../../routes/app_routes.dart';
 
-class HomeView extends StatelessWidget {
+class HomeView extends StatefulWidget {
   const HomeView({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final homeController = Get.put(HomeController());
-    final authController = Get.find<AuthController>();
+  State<HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends State<HomeView> with RouteAware {
+  late final HomeController homeController;
+  late final AuthController authController;
+  RouteObserver<ModalRoute<void>>? routeObserver;
+
+  @override
+  void initState() {
+    super.initState();
+    homeController = Get.put(HomeController());
+    authController = Get.find<AuthController>();
+
+    // ✅ تحديث عند أول دخول
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      homeController.refreshData();
+    });
 
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
@@ -21,7 +36,35 @@ class HomeView extends StatelessWidget {
         statusBarIconBrightness: Brightness.dark,
       ),
     );
+  }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // الاشتراك في RouteAware لمعرفة متى نرجع للصفحة
+    try {
+      routeObserver = Get.find<RouteObserver<ModalRoute<void>>>();
+      routeObserver?.subscribe(this, ModalRoute.of(context)!);
+    } catch (e) {
+      // RouteObserver غير موجود
+    }
+  }
+
+  @override
+  void dispose() {
+    routeObserver?.unsubscribe(this);
+    super.dispose();
+  }
+
+  // ✅ يتم استدعاؤها عند الرجوع لهذه الصفحة
+  @override
+  void didPopNext() {
+    super.didPopNext();
+    homeController.refreshData();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFA),
       body: RefreshIndicator(
@@ -77,7 +120,7 @@ class HomeView extends StatelessWidget {
           ],
         ),
       ),
-      floatingActionButton: _AddButton(),
+      floatingActionButton: _AddButton(onRefresh: () => homeController.refreshData()),
     );
   }
 }
@@ -190,8 +233,10 @@ class _CleanHeader extends StatelessWidget {
                   // Dynamic red dot based on notifications count
                   Obx(() {
                     try {
-                      final notificationsController = Get.find<NotificationsController>();
-                      final hasNotifications = notificationsController.notifications.isNotEmpty;
+                      final notificationsController =
+                      Get.find<NotificationsController>();
+                      final hasNotifications =
+                          notificationsController.notifications.isNotEmpty;
 
                       if (!hasNotifications) return const SizedBox.shrink();
 
@@ -296,7 +341,8 @@ class _StatsSection extends StatelessWidget {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(8),
@@ -436,7 +482,12 @@ class _QuickActions extends StatelessWidget {
             icon: Icons.add_rounded,
             label: 'شكوى جديدة',
             color: const Color(0xFF6C5CE7),
-            onTap: () => Get.toNamed(AppRoutes.createComplaint),
+            onTap: () async {
+              final result = await Get.toNamed(AppRoutes.createComplaint);
+              if (result == true) {
+                Get.find<HomeController>().refreshData();
+              }
+            },
           ),
         ),
         const SizedBox(width: 12),
@@ -550,7 +601,6 @@ class _ComplaintsSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-
         if (controller.recentComplaints.isEmpty)
           _EmptyCard(
             icon: Icons.inbox_rounded,
@@ -561,10 +611,15 @@ class _ComplaintsSection extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: _ComplaintTile(
               complaint: complaint,
-              onTap: () => Get.toNamed(
-                AppRoutes.complaintDetails,
-                arguments: complaint.id,
-              ),
+              onTap: () async {
+                final result = await Get.toNamed(
+                  AppRoutes.complaintDetails,
+                  arguments: complaint.id,
+                );
+                if (result == true) {
+                  controller.refreshData();
+                }
+              },
             ),
           )),
       ],
@@ -664,31 +719,46 @@ class _ComplaintTile extends StatelessWidget {
 
   Color _getStatusColor(String? status) {
     switch (status) {
-      case 'pending': return const Color(0xFFF39C12);
-      case 'in_progress': return const Color(0xFF3498DB);
-      case 'resolved': return const Color(0xFF27AE60);
-      case 'closed': return const Color(0xFF95A5A6);
-      default: return const Color(0xFF95A5A6);
+      case 'pending':
+        return const Color(0xFFF39C12);
+      case 'in_progress':
+        return const Color(0xFF3498DB);
+      case 'resolved':
+        return const Color(0xFF27AE60);
+      case 'closed':
+        return const Color(0xFF95A5A6);
+      default:
+        return const Color(0xFF95A5A6);
     }
   }
 
   IconData _getStatusIcon(String? status) {
     switch (status) {
-      case 'pending': return Icons.schedule_rounded;
-      case 'in_progress': return Icons.sync_rounded;
-      case 'resolved': return Icons.check_circle_rounded;
-      case 'closed': return Icons.archive_rounded;
-      default: return Icons.help_outline_rounded;
+      case 'pending':
+        return Icons.schedule_rounded;
+      case 'in_progress':
+        return Icons.sync_rounded;
+      case 'resolved':
+        return Icons.check_circle_rounded;
+      case 'closed':
+        return Icons.archive_rounded;
+      default:
+        return Icons.help_outline_rounded;
     }
   }
 
   String _getStatusText(String? status) {
     switch (status) {
-      case 'pending': return 'قيد الانتظار';
-      case 'in_progress': return 'قيد المعالجة';
-      case 'resolved': return 'تم الحل';
-      case 'closed': return 'مغلقة';
-      default: return 'غير معروف';
+      case 'pending':
+        return 'قيد الانتظار';
+      case 'in_progress':
+        return 'قيد المعالجة';
+      case 'resolved':
+        return 'تم الحل';
+      case 'closed':
+        return 'مغلقة';
+      default:
+        return 'غير معروف';
     }
   }
 
@@ -743,7 +813,6 @@ class _NotificationsSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-
         if (controller.recentNotifications.isEmpty)
           _EmptyCard(
             icon: Icons.notifications_off_rounded,
@@ -767,7 +836,8 @@ class _NotificationsSection extends StatelessWidget {
                 controller.recentNotifications.length,
                     (index) {
                   final notification = controller.recentNotifications[index];
-                  final isLast = index == controller.recentNotifications.length - 1;
+                  final isLast =
+                      index == controller.recentNotifications.length - 1;
 
                   return Column(
                     children: [
@@ -896,12 +966,20 @@ class _EmptyCard extends StatelessWidget {
 }
 
 class _AddButton extends StatelessWidget {
+  final VoidCallback onRefresh;
+
+  const _AddButton({required this.onRefresh});
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () {
+      onTap: () async {
         HapticFeedback.mediumImpact();
-        Get.toNamed(AppRoutes.createComplaint);
+        final result = await Get.toNamed(AppRoutes.createComplaint);
+        // ✅ تحديث بعد إنشاء شكوى جديدة
+        if (result == true) {
+          onRefresh();
+        }
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -916,9 +994,9 @@ class _AddButton extends StatelessWidget {
             ),
           ],
         ),
-        child: Row(
+        child: const Row(
           mainAxisSize: MainAxisSize.min,
-          children: const [
+          children: [
             Icon(Icons.add_rounded, color: Colors.white, size: 22),
             SizedBox(width: 8),
             Text(

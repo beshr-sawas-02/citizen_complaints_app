@@ -18,6 +18,9 @@ void main() async {
   // Initialize date formatting for Arabic locale
   await initializeDateFormatting('ar', null);
 
+  // ✅ إضافة RouteObserver للتحديث التلقائي عند الرجوع للصفحات
+  Get.put<RouteObserver<ModalRoute<void>>>(RouteObserver<ModalRoute<void>>());
+
   // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -48,6 +51,8 @@ class MyApp extends StatelessWidget {
       initialBinding: AppBinding(),
       initialRoute: AppRoutes.splash,
       getPages: AppRoutes.pages,
+      // ✅ إضافة RouteObserver للـ navigator
+      navigatorObservers: [Get.find<RouteObserver<ModalRoute<void>>>()],
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'Cairo',

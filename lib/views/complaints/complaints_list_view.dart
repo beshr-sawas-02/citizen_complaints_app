@@ -5,21 +5,59 @@ import '../../utils/constants.dart';
 import '../../controllers/complaints_controller.dart';
 import '../../routes/app_routes.dart';
 
-class ComplaintsListView extends StatelessWidget {
+class ComplaintsListView extends StatefulWidget {
   const ComplaintsListView({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final controller = Get.put(ComplaintsController());
+  State<ComplaintsListView> createState() => _ComplaintsListViewState();
+}
 
+class _ComplaintsListViewState extends State<ComplaintsListView>
+    with RouteAware {
+  late final ComplaintsController controller;
+  final RouteObserver<ModalRoute<void>> routeObserver =
+  Get.find<RouteObserver<ModalRoute<void>>>();
+
+  @override
+  void initState() {
+    super.initState();
+    controller = Get.put(ComplaintsController());
+    // ✅ تحديث عند أول دخول
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.refresh();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // الاشتراك في RouteAware لمعرفة متى نرجع للصفحة
+    routeObserver.subscribe(this, ModalRoute.of(context)!);
+  }
+
+  @override
+  void dispose() {
+    routeObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  // ✅ يتم استدعاؤها عند الرجوع لهذه الصفحة
+  @override
+  void didPopNext() {
+    super.didPopNext();
+    controller.refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFA),
       body: Obx(() {
-        if (controller.isLoading.value) {
+        if (controller.isLoading.value && controller.complaints.isEmpty) {
           return _buildLoading();
         }
 
-        if (controller.hasError.value) {
+        if (controller.hasError.value && controller.complaints.isEmpty) {
           return _buildError(controller);
         }
 
@@ -32,7 +70,13 @@ class ComplaintsListView extends StatelessWidget {
       floatingActionButton: FloatingActionButton(
         heroTag: 'complaints_fab',
         backgroundColor: const Color(0xFF2D3436),
-        onPressed: () => Get.toNamed(AppRoutes.createComplaint),
+        onPressed: () async {
+          final result = await Get.toNamed(AppRoutes.createComplaint);
+          // ✅ تحديث بعد إنشاء شكوى جديدة
+          if (result == true) {
+            controller.refresh();
+          }
+        },
         child: const Icon(Icons.add, color: Colors.white),
       ),
     );
@@ -212,7 +256,8 @@ class ComplaintsListView extends StatelessWidget {
     );
   }
 
-  Widget _buildComplaintCard(dynamic complaint, ComplaintsController controller) {
+  Widget _buildComplaintCard(
+      dynamic complaint, ComplaintsController controller) {
     return GestureDetector(
       onTap: () async {
         HapticFeedback.lightImpact();
@@ -291,7 +336,8 @@ class ComplaintsListView extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: _getStatusColor(complaint.status).withOpacity(0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -341,32 +387,40 @@ class ComplaintsListView extends StatelessWidget {
   }
 
   Widget _buildEmpty() {
-    return SafeArea(
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.inbox_rounded, size: 64, color: Colors.grey[300]),
-            const SizedBox(height: 16),
-            const Text(
-              'لا توجد شكاوى',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF2D3436),
-              ),
+    return RefreshIndicator(
+      onRefresh: controller.refresh,
+      color: const Color(0xFF2D3436),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.8,
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.inbox_rounded, size: 64, color: Colors.grey[300]),
+                const SizedBox(height: 16),
+                const Text(
+                  'لا توجد شكاوى',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF2D3436),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'لم تقم بتقديم أي شكوى بعد',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    color: Colors.grey[500],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'لم تقم بتقديم أي شكوى بعد',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 14,
-                color: Colors.grey[500],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -404,31 +458,46 @@ class ComplaintsListView extends StatelessWidget {
 
   Color _getStatusColor(String? status) {
     switch (status) {
-      case 'pending': return const Color(0xFFF39C12);
-      case 'in_progress': return const Color(0xFF3498DB);
-      case 'resolved': return const Color(0xFF27AE60);
-      case 'closed': return const Color(0xFF95A5A6);
-      default: return const Color(0xFF95A5A6);
+      case 'pending':
+        return const Color(0xFFF39C12);
+      case 'in_progress':
+        return const Color(0xFF3498DB);
+      case 'resolved':
+        return const Color(0xFF27AE60);
+      case 'closed':
+        return const Color(0xFF95A5A6);
+      default:
+        return const Color(0xFF95A5A6);
     }
   }
 
   IconData _getStatusIcon(String? status) {
     switch (status) {
-      case 'pending': return Icons.schedule_rounded;
-      case 'in_progress': return Icons.sync_rounded;
-      case 'resolved': return Icons.check_circle_rounded;
-      case 'closed': return Icons.archive_rounded;
-      default: return Icons.help_outline_rounded;
+      case 'pending':
+        return Icons.schedule_rounded;
+      case 'in_progress':
+        return Icons.sync_rounded;
+      case 'resolved':
+        return Icons.check_circle_rounded;
+      case 'closed':
+        return Icons.archive_rounded;
+      default:
+        return Icons.help_outline_rounded;
     }
   }
 
   String _getStatusText(String? status) {
     switch (status) {
-      case 'pending': return 'قيد الانتظار';
-      case 'in_progress': return 'قيد المعالجة';
-      case 'resolved': return 'تم الحل';
-      case 'closed': return 'مغلقة';
-      default: return 'غير معروف';
+      case 'pending':
+        return 'قيد الانتظار';
+      case 'in_progress':
+        return 'قيد المعالجة';
+      case 'resolved':
+        return 'تم الحل';
+      case 'closed':
+        return 'مغلقة';
+      default:
+        return 'غير معروف';
     }
   }
 

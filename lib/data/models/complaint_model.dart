@@ -45,7 +45,11 @@ class ComplaintModel {
       if (json['images'] is List) {
         for (var img in json['images']) {
           if (img is String) {
-            imagesList.add(ComplaintImage(fileName: img, fileUrl: ''));
+            // ✅ الإصلاح: إذا كانت الصورة رابط نصي، نحطه في fileUrl
+            imagesList.add(ComplaintImage(
+              fileName: _extractFileName(img),
+              fileUrl: img, // ✅ الرابط يروح هنا
+            ));
           } else if (img is Map<String, dynamic>) {
             imagesList.add(ComplaintImage.fromJson(img));
           }
@@ -85,6 +89,18 @@ class ComplaintModel {
           ? DateTime.tryParse(json['updatedAt'])
           : null,
     );
+  }
+
+  // استخراج اسم الملف من الرابط
+  static String _extractFileName(String url) {
+    try {
+      final uri = Uri.parse(url);
+      final pathSegments = uri.pathSegments;
+      if (pathSegments.isNotEmpty) {
+        return pathSegments.last;
+      }
+    } catch (_) {}
+    return url;
   }
 
   Map<String, dynamic> toJson() {
@@ -190,7 +206,7 @@ class ComplaintImage {
   factory ComplaintImage.fromJson(Map<String, dynamic> json) {
     return ComplaintImage(
       fileName: json['fileName'] ?? '',
-      fileUrl: json['fileUrl'] ?? '',
+      fileUrl: json['fileUrl'] ?? json['url'] ?? '', // ✅ إضافة دعم لـ 'url' أيضاً
     );
   }
 

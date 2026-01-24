@@ -38,7 +38,7 @@ class _LocationPickerState extends State<LocationPicker> {
     _updateAddress();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.initialLatitude == null) {
+      if (widget.initialLatitude == null && mounted) {
         _getCurrentLocation();
       }
     });
@@ -51,13 +51,15 @@ class _LocationPickerState extends State<LocationPicker> {
   }
 
   Future<void> _getCurrentLocation() async {
+    if (!mounted) return; // ✅ تحقق قبل البدء
+
     setState(() => _isGettingLocation = true);
 
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         Helpers.showWarningSnackbar('خدمة الموقع غير مفعلة');
-        setState(() => _isGettingLocation = false);
+        if (mounted) setState(() => _isGettingLocation = false); // ✅
         return;
       }
 
@@ -66,14 +68,14 @@ class _LocationPickerState extends State<LocationPicker> {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
           Helpers.showWarningSnackbar('تم رفض إذن الموقع');
-          setState(() => _isGettingLocation = false);
+          if (mounted) setState(() => _isGettingLocation = false); // ✅
           return;
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
         Helpers.showWarningSnackbar('إذن الموقع مرفوض بشكل دائم');
-        setState(() => _isGettingLocation = false);
+        if (mounted) setState(() => _isGettingLocation = false); // ✅
         return;
       }
 
@@ -81,6 +83,8 @@ class _LocationPickerState extends State<LocationPicker> {
         desiredAccuracy: LocationAccuracy.high,
         timeLimit: const Duration(seconds: 10),
       );
+
+      if (!mounted) return; // ✅ تحقق بعد العملية الطويلة
 
       setState(() {
         _latitude = position.latitude;
@@ -94,12 +98,15 @@ class _LocationPickerState extends State<LocationPicker> {
 
       _updateAddress();
     } catch (e) {
-      setState(() => _isGettingLocation = false);
-      Helpers.showErrorSnackbar('فشل في الحصول على الموقع');
+      if (mounted) { // ✅
+        setState(() => _isGettingLocation = false);
+        Helpers.showErrorSnackbar('فشل في الحصول على الموقع');
+      }
     }
   }
 
   void _updateAddress() {
+    if (!mounted) return; // ✅
     setState(() {
       _address = '${_latitude.toStringAsFixed(5)}, ${_longitude.toStringAsFixed(5)}';
     });
@@ -129,6 +136,7 @@ class _LocationPickerState extends State<LocationPicker> {
               minZoom: 3,
               maxZoom: 18,
               onPositionChanged: (camera, hasGesture) {
+                if (!mounted) return; // ✅
                 setState(() {
                   _latitude = camera.center?.latitude ?? _latitude;
                   _longitude = camera.center?.longitude ?? _longitude;
@@ -139,7 +147,9 @@ class _LocationPickerState extends State<LocationPicker> {
                   _updateAddress();
                 }
               },
-              onMapReady: () => setState(() => _isMapReady = true),
+              onMapReady: () {
+                if (mounted) setState(() => _isMapReady = true); // ✅
+              },
             ),
             children: [
               // Google Maps Tiles
@@ -466,9 +476,9 @@ class _LocationPickerState extends State<LocationPicker> {
                               ),
                             ],
                           ),
-                          child: Row(
+                          child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
-                            children: const [
+                            children: [
                               Icon(
                                 Icons.check_rounded,
                                 color: Colors.white,
