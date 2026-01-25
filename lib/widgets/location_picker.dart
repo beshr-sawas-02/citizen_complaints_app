@@ -1,9 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:http/http.dart' as http;
 import '../utils/constants.dart';
 import '../utils/helpers.dart';
 
@@ -27,7 +30,9 @@ class _LocationPickerState extends State<LocationPicker> {
   late double _longitude;
   String _address = '';
   bool _isGettingLocation = false;
+  bool _isLoadingAddress = false;
   bool _isMapReady = false;
+  Timer? _debounceTimer;
 
   @override
   void initState() {
@@ -35,9 +40,9 @@ class _LocationPickerState extends State<LocationPicker> {
     _mapController = MapController();
     _latitude = widget.initialLatitude ?? AppConstants.defaultLatitude;
     _longitude = widget.initialLongitude ?? AppConstants.defaultLongitude;
-    _updateAddress();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _updateAddress();
       if (widget.initialLatitude == null && mounted) {
         _getCurrentLocation();
       }
@@ -46,12 +51,13 @@ class _LocationPickerState extends State<LocationPicker> {
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _mapController.dispose();
     super.dispose();
   }
 
   Future<void> _getCurrentLocation() async {
-    if (!mounted) return; // ✅ تحقق قبل البدء
+    if (!mounted) return;
 
     setState(() => _isGettingLocation = true);
 
@@ -59,7 +65,7 @@ class _LocationPickerState extends State<LocationPicker> {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         Helpers.showWarningSnackbar('خدمة الموقع غير مفعلة');
-        if (mounted) setState(() => _isGettingLocation = false); // ✅
+        if (mounted) setState(() => _isGettingLocation = false);
         return;
       }
 
@@ -68,14 +74,14 @@ class _LocationPickerState extends State<LocationPicker> {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
           Helpers.showWarningSnackbar('تم رفض إذن الموقع');
-          if (mounted) setState(() => _isGettingLocation = false); // ✅
+          if (mounted) setState(() => _isGettingLocation = false);
           return;
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
         Helpers.showWarningSnackbar('إذن الموقع مرفوض بشكل دائم');
-        if (mounted) setState(() => _isGettingLocation = false); // ✅
+        if (mounted) setState(() => _isGettingLocation = false);
         return;
       }
 
@@ -84,7 +90,7 @@ class _LocationPickerState extends State<LocationPicker> {
         timeLimit: const Duration(seconds: 10),
       );
 
-      if (!mounted) return; // ✅ تحقق بعد العملية الطويلة
+      if (!mounted) return;
 
       setState(() {
         _latitude = position.latitude;
@@ -98,17 +104,131 @@ class _LocationPickerState extends State<LocationPicker> {
 
       _updateAddress();
     } catch (e) {
-      if (mounted) { // ✅
+      if (mounted) {
         setState(() => _isGettingLocation = false);
         Helpers.showErrorSnackbar('فشل في الحصول على الموقع');
       }
     }
   }
 
-  void _updateAddress() {
-    if (!mounted) return; // ✅
+  // ══════════════════════════════════════════════════════════════
+  // REVERSE GEOCODING - تحويل الإحداثيات لعنوان
+  // ══════════════════════════════════════════════════════════════
+
+  Future<void> _updateAddress() async {
+    if (!mounted) return;
+
+    setState(() => _isLoadingAddress = true);
+
+    try {
+      final response = await http.get(
+        Uri.parse(
+            'https://nominatim.openstreetmap.org/reverse?'
+                'format=json&lat=$_latitude&lon=$_longitude&accept-language=ar&zoom=18&addressdetails=1'
+        ),
+        headers: {
+          'User-Agent': 'CitizenComplaintsApp/1.0',
+        },
+      ).timeout(const Duration(seconds: 5));
+
+      if (!mounted) return;
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final address = data['address'] as Map<String, dynamic>?;
+
+        if (address != null) {
+          String shortAddress = _buildShortAddress(address);
+          setState(() {
+            _address = shortAddress;
+            _isLoadingAddress = false;
+          });
+        } else {
+          _setCoordinatesAsAddress();
+        }
+      } else {
+        _setCoordinatesAsAddress();
+      }
+    } catch (e) {
+      if (mounted) {
+        _setCoordinatesAsAddress();
+      }
+    }
+  }
+
+  void _setCoordinatesAsAddress() {
+    if (!mounted) return;
     setState(() {
       _address = '${_latitude.toStringAsFixed(5)}, ${_longitude.toStringAsFixed(5)}';
+      _isLoadingAddress = false;
+    });
+  }
+
+  String _buildShortAddress(Map<String, dynamic> address) {
+    List<String> parts = [];
+
+    // المبنى أو المعلم
+    String? building = address['building'] ??
+        address['amenity'] ??
+        address['shop'] ??
+        address['office'];
+    if (building != null) {
+      parts.add(building);
+    }
+
+    // الشارع
+    String? road = address['road'] ??
+        address['street'] ??
+        address['pedestrian'];
+    if (road != null) {
+      parts.add(road);
+    }
+
+    // الحي
+    String? neighbourhood = address['neighbourhood'] ??
+        address['suburb'] ??
+        address['quarter'] ??
+        address['residential'];
+    if (neighbourhood != null && !parts.contains(neighbourhood)) {
+      parts.add(neighbourhood);
+    }
+
+    // المدينة أو القرية
+    String? city = address['city'] ??
+        address['town'] ??
+        address['village'] ??
+        address['municipality'] ??
+        address['city_district'];
+    if (city != null && !parts.contains(city)) {
+      parts.add(city);
+    }
+
+    // المحافظة (اختياري - إذا كان العنوان قصير)
+    if (parts.length < 2) {
+      String? state = address['state'] ??
+          address['province'] ??
+          address['governorate'];
+      if (state != null && !parts.contains(state)) {
+        parts.add(state);
+      }
+    }
+
+    // البلد (فقط إذا لم يوجد شيء آخر)
+    if (parts.isEmpty) {
+      String? country = address['country'];
+      if (country != null) {
+        parts.add(country);
+      }
+    }
+
+    return parts.isNotEmpty ? parts.join('، ') : 'موقع غير محدد';
+  }
+
+  // Debounce لتقليل طلبات API أثناء تحريك الخريطة
+  void _onMapMoveEnd() {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 600), () {
+      _updateAddress();
     });
   }
 
@@ -127,7 +247,7 @@ class _LocationPickerState extends State<LocationPicker> {
       backgroundColor: const Color(0xFFFAFAFA),
       body: Stack(
         children: [
-          // Map - OpenStreetMap (Fast & Free)
+          // Map
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
@@ -136,23 +256,22 @@ class _LocationPickerState extends State<LocationPicker> {
               minZoom: 3,
               maxZoom: 18,
               onPositionChanged: (camera, hasGesture) {
-                if (!mounted) return; // ✅
+                if (!mounted) return;
                 setState(() {
-                  _latitude = camera.center?.latitude ?? _latitude;
-                  _longitude = camera.center?.longitude ?? _longitude;
+                  _latitude = camera.center!.latitude;
+                  _longitude = camera.center!.longitude;
                 });
               },
               onMapEvent: (event) {
                 if (event is MapEventMoveEnd) {
-                  _updateAddress();
+                  _onMapMoveEnd();
                 }
               },
               onMapReady: () {
-                if (mounted) setState(() => _isMapReady = true); // ✅
+                if (mounted) setState(() => _isMapReady = true);
               },
             ),
             children: [
-              // Google Maps Tiles
               TileLayer(
                 urlTemplate: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
                 subdomains: const ['0', '1', '2', '3'],
@@ -319,7 +438,7 @@ class _LocationPickerState extends State<LocationPicker> {
           // Zoom Controls
           Positioned(
             right: 16,
-            bottom: 220,
+            bottom: 240,
             child: Column(
               children: [
                 _ZoomButton(
@@ -400,7 +519,15 @@ class _LocationPickerState extends State<LocationPicker> {
                                 color: const Color(0xFF2D3436).withOpacity(0.1),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(
+                              child: _isLoadingAddress
+                                  ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Color(0xFF2D3436),
+                                ),
+                              )
+                                  : const Icon(
                                 Icons.location_on_rounded,
                                 color: Color(0xFF2D3436),
                                 size: 24,
@@ -420,14 +547,25 @@ class _LocationPickerState extends State<LocationPicker> {
                                     ),
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(
-                                    _address.isNotEmpty ? _address : 'جاري التحديد...',
+                                  _isLoadingAddress
+                                      ? Text(
+                                    'جاري تحديد العنوان...',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 14,
+                                      color: Colors.grey[400],
+                                    ),
+                                  )
+                                      : Text(
+                                    _address.isNotEmpty ? _address : 'موقع غير محدد',
                                     style: const TextStyle(
                                       fontFamily: 'Cairo',
-                                      fontSize: 15,
+                                      fontSize: 14,
                                       fontWeight: FontWeight.w600,
                                       color: Color(0xFF2D3436),
                                     ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
@@ -438,37 +576,52 @@ class _LocationPickerState extends State<LocationPicker> {
 
                       const SizedBox(height: 16),
 
-                      // Coordinates
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _CoordinateBox(
-                              label: 'خط العرض',
-                              value: _latitude.toStringAsFixed(5),
-                            ),
+                      // Coordinates (مصغّر)
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFAFAFA),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.grey[200]!,
+                            width: 1,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _CoordinateBox(
-                              label: 'خط الطول',
-                              value: _longitude.toStringAsFixed(5),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.explore_outlined,
+                              size: 16,
+                              color: Colors.grey[500],
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Text(
+                              '${_latitude.toStringAsFixed(5)}, ${_longitude.toStringAsFixed(5)}',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
 
                       const SizedBox(height: 20),
 
                       // Confirm Button
                       GestureDetector(
-                        onTap: _confirmLocation,
+                        onTap: _isLoadingAddress ? null : _confirmLocation,
                         child: Container(
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF2D3436),
+                            color: _isLoadingAddress
+                                ? const Color(0xFF2D3436).withOpacity(0.5)
+                                : const Color(0xFF2D3436),
                             borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
+                            boxShadow: _isLoadingAddress ? [] : [
                               BoxShadow(
                                 color: const Color(0xFF2D3436).withOpacity(0.3),
                                 blurRadius: 16,
@@ -539,51 +692,6 @@ class _ZoomButton extends StatelessWidget {
           color: const Color(0xFF2D3436),
           size: 22,
         ),
-      ),
-    );
-  }
-}
-
-class _CoordinateBox extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _CoordinateBox({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFAFA),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Colors.grey[200]!,
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 11,
-              color: Colors.grey[500],
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF2D3436),
-            ),
-          ),
-        ],
       ),
     );
   }

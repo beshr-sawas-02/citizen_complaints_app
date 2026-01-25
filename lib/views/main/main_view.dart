@@ -97,7 +97,7 @@ class _CleanTabBar extends StatelessWidget {
                 _buildNavItem(
                   index: 1,
                   icon: Icons.article_rounded,
-                  label: 'شكاوي',
+                  label: 'شكاوى',
                   isActive: controller.currentIndex.value == 1,
                 ),
                 _buildNavItem(

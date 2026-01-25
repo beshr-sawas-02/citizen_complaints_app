@@ -99,7 +99,7 @@ class _ComplaintsListViewState extends State<ComplaintsListView>
                   children: [
                     const Expanded(
                       child: Text(
-                        'شكاواي',
+                        'شكاوى',
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 28,
@@ -107,10 +107,6 @@ class _ComplaintsListViewState extends State<ComplaintsListView>
                           color: Color(0xFF2D3436),
                         ),
                       ),
-                    ),
-                    _buildHeaderButton(
-                      icon: Icons.tune_rounded,
-                      onTap: () {},
                     ),
                   ],
                 ),
@@ -160,30 +156,6 @@ class _ComplaintsListViewState extends State<ComplaintsListView>
     );
   }
 
-  Widget _buildHeaderButton({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Icon(icon, color: const Color(0xFF2D3436), size: 22),
-      ),
-    );
-  }
 
   Widget _buildFilterChips(ComplaintsController controller) {
     final hasFilters = controller.selectedStatus.value.isNotEmpty ||

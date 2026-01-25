@@ -494,7 +494,7 @@ class _QuickActions extends StatelessWidget {
         Expanded(
           child: _ActionCard(
             icon: Icons.folder_open_rounded,
-            label: 'شكواتي',
+            label: 'شكاوى',
             color: const Color(0xFF00B894),
             onTap: () => Get.find<MainController>().goToComplaints(),
           ),
