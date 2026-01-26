@@ -36,45 +36,6 @@ lib/
 └── widgets/           # Reusable Components
 ```
 
-## ⚙️ الإعداد والتشغيل
-
-### 1. المتطلبات
-- Flutter SDK 3.29+
-- Dart 3.7+
-- Android Studio / VS Code
-
-### 2. تثبيت التبعيات
-```bash
-flutter pub get
-```
-
-### 3. إعداد الخطوط
-قم بتحميل خط Cairo وضعه في:
-```
-assets/fonts/
-├── Cairo-Regular.ttf
-├── Cairo-Medium.ttf
-├── Cairo-SemiBold.ttf
-└── Cairo-Bold.ttf
-```
-
-### 4. إعداد Mapbox
-1. احصل على Access Token من [Mapbox](https://www.mapbox.com/)
-2. أضفه في `lib/utils/constants.dart`:
-```dart
-static const String mapboxAccessToken = 'YOUR_TOKEN_HERE';
-```
-
-### 5. إعداد الـ API
-عدّل `baseUrl` في `lib/utils/constants.dart`:
-```dart
-static const String baseUrl = 'http://YOUR_API_URL/api';
-```
-
-### 6. تشغيل التطبيق
-```bash
-flutter run
-```
 
 ## 📱 الشاشات
 
@@ -92,44 +53,7 @@ flutter run
 | Profile | الملف الشخصي |
 | My Ratings | تقييماتي |
 
-## 🔐 الصلاحيات المطلوبة
 
-### Android (AndroidManifest.xml)
-```xml
-<uses-permission android:name="android.permission.INTERNET"/>
-<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-<uses-permission android:name="android.permission.CAMERA"/>
-<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
-```
-
-### iOS (Info.plist)
-```xml
-<key>NSLocationWhenInUseUsageDescription</key>
-<string>نحتاج إذن الموقع لتحديد موقع الشكوى</string>
-<key>NSCameraUsageDescription</key>
-<string>نحتاج إذن الكاميرا لالتقاط صور للشكوى</string>
-<key>NSPhotoLibraryUsageDescription</key>
-<string>نحتاج إذن المعرض لاختيار صور للشكوى</string>
-```
-
-## 🌐 API Endpoints
-
-### Auth
-- `POST /auth/login` - تسجيل الدخول
-- `POST /auth/register` - إنشاء حساب
-- `POST /auth/refresh` - تجديد التوكن
-
-### Complaints
-- `GET /complaints/my-complaints` - شكاوي المستخدم
-- `POST /complaints` - إنشاء شكوى
-- `GET /complaints/:id` - تفاصيل الشكوى
-- `DELETE /complaints/:id` - حذف الشكوى
-
-### Ratings
-- `POST /ratings` - إضافة تقييم
-- `GET /ratings/my-ratings` - تقييماتي
 
 ## 📦 التبعيات (pubspec.yaml)
 
