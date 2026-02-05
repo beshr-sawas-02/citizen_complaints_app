@@ -13,6 +13,9 @@ class AuthController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxBool isLoggedIn = false.obs;
 
+  // ✅ متغير جديد لتتبع حالة تسجيل الخروج
+  final RxBool isLoggingOut = false.obs;
+
   @override
   void onInit() {
     super.onInit();
@@ -85,6 +88,9 @@ class AuthController extends GetxController {
 
   // Refresh User Data
   Future<void> refreshUserData() async {
+    // ✅ لا تحدث البيانات إذا كان المستخدم يسجل خروج
+    if (isLoggingOut.value || !isLoggedIn.value) return;
+
     try {
       final user = await _authRepository.getCurrentUser();
       currentUser.value = user;
@@ -178,7 +184,7 @@ class AuthController extends GetxController {
     }
   }
 
-  // Logout
+  // ✅ Logout - محدّث
   Future<void> logout() async {
     try {
       final confirmed = await Helpers.showConfirmDialog(
@@ -191,17 +197,38 @@ class AuthController extends GetxController {
 
       Helpers.showLoading(message: 'جاري تسجيل الخروج...');
 
-      await _authRepository.logout();
-      currentUser.value = null;
+      // ✅ 1. أولاً: علّم أن المستخدم يسجل خروج (يمنع أي API calls جديدة)
+      isLoggingOut.value = true;
+
+      // ✅ 2. ثانياً: حدّث حالة تسجيل الدخول
       isLoggedIn.value = false;
+      currentUser.value = null;
+
+      // ✅ 3. ثالثاً: احذف الـ token
+      await _authRepository.logout();
 
       Helpers.hideLoading();
 
+      // ✅ 4. أخيراً: انتقل لصفحة تسجيل الدخول (يحذف كل الـ controllers تلقائياً)
       Get.offAllNamed(AppRoutes.login);
+
     } catch (e) {
       Helpers.hideLoading();
-      Helpers.showErrorSnackbar(e.toString());
+
+      // ✅ حتى لو صار error، أكمل عملية تسجيل الخروج
+      isLoggedIn.value = false;
+      currentUser.value = null;
+
+      Get.offAllNamed(AppRoutes.login);
+    } finally {
+      // ✅ أعد تعيين حالة تسجيل الخروج
+      isLoggingOut.value = false;
     }
+  }
+
+  // ✅ دالة مساعدة للتحقق قبل أي API call
+  bool canMakeApiCall() {
+    return isLoggedIn.value && !isLoggingOut.value;
   }
 
   // Get User Display Name

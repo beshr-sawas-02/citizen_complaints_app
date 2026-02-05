@@ -160,12 +160,13 @@ class _CleanTabBar extends StatelessWidget {
                     color: isActive ? activeColor : inactiveColor,
                   ),
                 ),
-                // Dynamic Badge
+                // ✅ Dynamic Badge - يعرض فقط عدد الإشعارات غير المقروءة
                 if (showBadge)
                   Obx(() {
                     try {
                       final notificationsController = Get.find<NotificationsController>();
-                      final count = notificationsController.notifications.length;
+                      // ✅ استخدام unreadCount بدلاً من notifications.length
+                      final count = notificationsController.unreadCount.value;
 
                       if (count == 0) return const SizedBox.shrink();
 

@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:get/get.dart' hide Response, FormData, MultipartFile; // ✅ إخفاء كل الـ classes المتعارضة
 import '../../utils/constants.dart';
 import '../../utils/storage_service.dart';
 import '../../utils/helpers.dart';
+import '../../controllers/auth_controller.dart';
 
 class ApiProvider {
   late Dio _dio;
@@ -20,6 +22,17 @@ class ApiProvider {
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
+        // ✅ تحقق إذا المستخدم يسجل خروج - ألغِ الطلب
+        if (_isLoggingOut()) {
+          return handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.cancel,
+              error: 'User is logging out',
+            ),
+          );
+        }
+
         // Add auth token if available
         final token = StorageService.getToken();
         if (token != null && token.isNotEmpty) {
@@ -44,8 +57,18 @@ class ApiProvider {
         print('ERROR MESSAGE: ${error.message}');
         print('ERROR DATA: ${error.response?.data}');
 
+        // ✅ إذا كان المستخدم يسجل خروج، تجاهل الـ error
+        if (_isLoggingOut()) {
+          return handler.reject(error);
+        }
+
         // Handle 401 Unauthorized - Token expired
         if (error.response?.statusCode == 401) {
+          // ✅ تحقق إذا المستخدم مسجل دخول قبل محاولة تحديث الـ token
+          if (!_isLoggedIn()) {
+            return handler.reject(error);
+          }
+
           final refreshed = await _refreshToken();
           if (refreshed) {
             // Retry the original request
@@ -61,6 +84,30 @@ class ApiProvider {
         return handler.next(error);
       },
     ));
+  }
+
+  // ✅ دالة للتحقق من حالة تسجيل الخروج
+  bool _isLoggingOut() {
+    try {
+      if (Get.isRegistered<AuthController>()) {
+        return Get.find<AuthController>().isLoggingOut.value;
+      }
+    } catch (e) {
+      // Controller غير موجود
+    }
+    return false;
+  }
+
+  // ✅ دالة للتحقق من حالة تسجيل الدخول
+  bool _isLoggedIn() {
+    try {
+      if (Get.isRegistered<AuthController>()) {
+        return Get.find<AuthController>().isLoggedIn.value;
+      }
+    } catch (e) {
+      // Controller غير موجود
+    }
+    return false;
   }
 
   Dio get dio => _dio;
@@ -248,6 +295,11 @@ class ApiProvider {
 
   // Handle Dio errors
   ApiException _handleError(DioException error) {
+    // ✅ إذا كان الطلب ملغي بسبب تسجيل الخروج، لا ترمي exception
+    if (error.type == DioExceptionType.cancel) {
+      throw ApiException(message: '', statusCode: null, isCancelled: true);
+    }
+
     String message;
     int? statusCode = error.response?.statusCode;
 
@@ -310,8 +362,13 @@ class ApiProvider {
 class ApiException implements Exception {
   final String message;
   final int? statusCode;
+  final bool isCancelled;
 
-  ApiException({required this.message, this.statusCode});
+  ApiException({
+    required this.message,
+    this.statusCode,
+    this.isCancelled = false,
+  });
 
   @override
   String toString() => message;

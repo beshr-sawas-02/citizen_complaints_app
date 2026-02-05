@@ -9,7 +9,7 @@ class NotificationsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = Get.put(NotificationsController());
+    final controller = Get.find<NotificationsController>();
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFA),
@@ -104,21 +104,39 @@ class NotificationsView extends StatelessWidget {
                   }
 
                   final notification = controller.notifications[index];
+                  // ✅ التحقق إذا كان الإشعار مقروء
+                  final isRead = controller.isNotificationRead(notification.id);
+
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _NotificationCard(
                       notification: notification,
+                      isRead: isRead, // ✅ تمرير حالة القراءة
                       onTap: () {
+                        // ✅ تحديد الإشعار كمقروء عند الضغط
+                        controller.markAsRead(notification.id);
+
                         // Navigate to complaint details if complaintId exists
                         final complaintId = notification.complaintId;
                         if (complaintId != null) {
-                          final id = complaintId is String
-                              ? complaintId
-                              : (complaintId.id ?? '');
-                          if (id.isNotEmpty) {
+                          String? id;
+
+                          if (complaintId is String) {
+                            // إذا كان String مباشرة
+                            id = complaintId;
+                          } else {
+                            // إذا كان Object (ComplaintModel)
+                            try {
+                              id = complaintId.id?.toString();
+                            } catch (e) {
+                              print('Error getting complaint id: $e');
+                            }
+                          }
+
+                          if (id != null && id.isNotEmpty) {
                             Get.toNamed(
                               AppRoutes.complaintDetails,
-                              arguments: id,
+                              arguments: {'id': id},
                             );
                           }
                         }
@@ -369,9 +387,9 @@ class NotificationsView extends StatelessWidget {
                   color: const Color(0xFF2D3436),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Row(
+                child: const Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
+                  children: [
                     Icon(Icons.refresh_rounded, color: Colors.white, size: 18),
                     SizedBox(width: 8),
                     Text(
@@ -395,16 +413,18 @@ class NotificationsView extends StatelessWidget {
 }
 
 // ══════════════════════════════════════════════════════════════
-// NOTIFICATION CARD
+// NOTIFICATION CARD - ✅ محدث مع مؤشر القراءة
 // ══════════════════════════════════════════════════════════════
 
 class _NotificationCard extends StatelessWidget {
   final dynamic notification;
+  final bool isRead; // ✅ إضافة حالة القراءة
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
   const _NotificationCard({
     required this.notification,
+    required this.isRead,
     required this.onTap,
     required this.onDelete,
   });
@@ -438,8 +458,16 @@ class _NotificationCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            // ✅ لون مختلف للإشعارات غير المقروءة
+            color: isRead ? Colors.white : const Color(0xFFF0F4FF),
             borderRadius: BorderRadius.circular(16),
+            // ✅ حدود للإشعارات غير المقروءة
+            border: isRead
+                ? null
+                : Border.all(
+              color: const Color(0xFF6C5CE7).withOpacity(0.3),
+              width: 1,
+            ),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.04),
@@ -452,18 +480,40 @@ class _NotificationCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Icon based on type
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: _getTypeColor(notification.type).withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  _getTypeIcon(notification.type),
-                  color: _getTypeColor(notification.type),
-                  size: 22,
-                ),
+              Stack(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: _getTypeColor(notification.type).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      _getTypeIcon(notification.type),
+                      color: _getTypeColor(notification.type),
+                      size: 22,
+                    ),
+                  ),
+                  // ✅ نقطة زرقاء للإشعارات غير المقروءة
+                  if (!isRead)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF6C5CE7),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isRead ? Colors.white : const Color(0xFFF0F4FF),
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
 
               const SizedBox(width: 14),
@@ -502,6 +552,8 @@ class _NotificationCard extends StatelessWidget {
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 13,
+                        // ✅ خط أثقل للإشعارات غير المقروءة
+                        fontWeight: isRead ? FontWeight.w400 : FontWeight.w600,
                         color: Colors.grey[700],
                         height: 1.4,
                       ),

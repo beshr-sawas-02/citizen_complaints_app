@@ -30,15 +30,39 @@ class ComplaintDetailsController extends GetxController {
     _logRepository = ComplaintLogRepository(Get.find<ApiProvider>());
     _ratingRepository = RatingRepository(Get.find<ApiProvider>());
 
-    // Get complaint ID from arguments
-    if (Get.arguments != null && Get.arguments is String) {
-      _complaintId = Get.arguments;
+    // ✅ استخراج الـ ID من الـ arguments بكل الطرق الممكنة
+    _complaintId = _extractComplaintId(Get.arguments);
+
+    print('🔍 Extracted complaintId: $_complaintId'); // Debug
+
+    if (_complaintId != null && _complaintId!.isNotEmpty) {
       loadComplaintDetails();
     }
   }
 
+  // ✅ دالة لاستخراج الـ ID من أي نوع من الـ arguments
+  String? _extractComplaintId(dynamic arguments) {
+    if (arguments == null) return null;
+
+    // إذا كان String مباشرة
+    if (arguments is String) {
+      return arguments;
+    }
+
+    // إذا كان Map
+    if (arguments is Map) {
+      // جرب 'id' أو '_id'
+      final id = arguments['id'] ?? arguments['_id'];
+      if (id != null) {
+        return id.toString();
+      }
+    }
+
+    return null;
+  }
+
   Future<void> loadComplaintDetails() async {
-    if (_complaintId == null) return;
+    if (_complaintId == null || _complaintId!.isEmpty) return;
 
     try {
       isLoading.value = true;
